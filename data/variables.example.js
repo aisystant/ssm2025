@@ -1,3 +1,3 @@
 export const exampleData = {
-    currentDate: '2026-12-04',
+    currentDate: '2026-12-05',
 };
