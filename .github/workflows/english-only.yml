@@ -1,0 +1,52 @@
+name: English only
+
+# A pull request is described in English: its title, description and commits (messages
+# and authors). Files are not checked: this repository holds Russian documents.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  english-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the pull request
+        shell: bash
+        env:
+          LC_ALL: C.UTF-8
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: origin/${{ github.event.pull_request.base.ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          cyrillic='[\x{0400}-\x{052F}]'
+          failed=0
+
+          # refuse <where> <what to do>: reads the text from stdin
+          refuse() {
+            local lines
+            lines=$(grep -aP -- "$cyrillic") || return 0
+            echo "::error::$1: $2"
+            head -n 20 <<< "$lines" | sed 's/^/  | /'
+            failed=1
+          }
+
+          refuse 'Title' 'write it in English.' <<< "$TITLE"
+          refuse 'Description' 'write it in English.' <<< "$BODY"
+          commits=$(git rev-list "$BASE..$HEAD")
+          for sha in $commits; do
+            refuse "Message of commit ${sha:0:7}" 'write it in English.' <<< "$(git log -1 --format=%B "$sha")"
+            refuse "Author of commit ${sha:0:7}" 'use Latin letters.' \
+              <<< "$(git log -1 --format='%an <%ae>%n%cn <%ce>' "$sha")"
+          done
+
+          exit "$failed"
